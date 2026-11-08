@@ -1256,3 +1256,42 @@ body:has(.editbar:not([hidden])) .toast {
 .theme-swatch.daylight {
   background: linear-gradient(135deg, #eef1f8 45%, #0891b2 46%, #7c3aed 72%, #db2777);
 }
+
+/* ---- Confirmation dialog ---------------------------------------------------------- */
+
+.confirm-dialog {
+  width: min(380px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid rgb(var(--c1) / 0.4);
+  border-radius: 16px;
+  background: var(--glass-strong);
+  color: var(--fg);
+  box-shadow: 0 20px 60px rgb(var(--lo) / 0.5), 0 0 30px rgb(var(--c1) / 0.15);
+}
+
+.confirm-dialog::backdrop {
+  background: rgb(var(--deep) / 0.55);
+  backdrop-filter: blur(3px);
+}
+
+.confirm-dialog p {
+  margin: 0 0 18px;
+  font-size: 15px;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ghost-btn.neutral:hover {
+  border-color: rgb(var(--c1) / 0.5);
+  background: rgb(var(--c1) / 0.08);
+  color: var(--cyan);
+}
+
+.primary-btn.danger {
+  background: linear-gradient(120deg, #f43f5e, #e11d48);
+  box-shadow: 0 6px 20px rgb(225 29 72 / 0.35);
+}

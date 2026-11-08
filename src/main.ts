@@ -77,10 +77,26 @@ function showStatus(text: string | null, autoHideMs = 0): void {
 
 let openToken = 0;
 
+/**
+ * In-app yes/no dialog. The native confirm() is unreliable here: installed-app windows,
+ * embedded browsers and "block dialogs from this page" make it return false silently.
+ */
+function askConfirm(message: string, confirmLabel: string): Promise<boolean> {
+  const dialog = $<HTMLDialogElement>("confirm-dialog");
+  $("confirm-message").textContent = message;
+  $("confirm-ok").textContent = confirmLabel;
+  dialog.returnValue = "";
+  dialog.showModal();
+  $("confirm-cancel").focus();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+  });
+}
+
 /** Asks before throwing away unsaved edits. Returns false if the user wants to keep them. */
-function confirmDiscard(): boolean {
+async function confirmDiscard(): Promise<boolean> {
   if (!session.dirty) return true;
-  if (!confirm("You have unsaved changes. Discard them?")) return false;
+  if (!(await askConfirm("You have unsaved changes. Discard them?", "Discard"))) return false;
   annotations.cancelText();
   session.clear();
   return true;
@@ -88,7 +104,7 @@ function confirmDiscard(): boolean {
 
 async function openFile(file: File, handle?: FileSystemFileHandle, startPage?: number): Promise<void> {
   annotations.commitText();
-  if (!confirmDiscard()) return;
+  if (!(await confirmDiscard())) return;
   const token = ++openToken;
   closeMenu();
   showStatus(`Opening ${file.name}…`);
@@ -122,9 +138,9 @@ async function openFile(file: File, handle?: FileSystemFileHandle, startPage?: n
   }
 }
 
-function goHome(): void {
+async function goHome(): Promise<void> {
   annotations.commitText();
-  if (!confirmDiscard()) return;
+  if (!(await confirmDiscard())) return;
   openToken++;
   currentFile = null;
   currentId = null;
@@ -254,7 +270,7 @@ window.launchQueue?.setConsumer(async ({ files }) => {
 
 $("open").addEventListener("click", () => void pickFile());
 $("sidebar-open").addEventListener("click", () => void pickFile());
-$("brand").addEventListener("click", goHome);
+$("brand").addEventListener("click", () => void goHome());
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   if (file) void openFile(file);
@@ -442,6 +458,8 @@ setDarkPages(stored("velo.dark") === "1");
 window.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !hasDocument()) return;
   if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)) return;
+  // Keys pressed in a dialog (e.g. Esc to cancel) belong to it.
+  if ((e.target as HTMLElement).closest("dialog")) return;
   const key = e.key.toLowerCase();
   if (key === "h") setTool("hand");
   else if (key === "t") setTool("select");
@@ -522,9 +540,10 @@ for (const [input, key] of [
 }
 
 $("edit-undo").addEventListener("click", () => session.undo());
-$("edit-discard").addEventListener("click", () => {
+$("edit-discard").addEventListener("click", async () => {
   annotations.commitText();
-  if (!session.dirty || !confirm("Discard all changes and go back to the original?")) return;
+  if (!session.dirty) return;
+  if (!(await askConfirm("Discard all changes and go back to the original?", "Discard"))) return;
   session.clear();
   showStatus("Changes discarded.", 2500);
 });
