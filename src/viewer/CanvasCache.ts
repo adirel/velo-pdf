@@ -38,6 +38,10 @@ export class CanvasCache {
     this.#evict();
   }
 
+  delete(page: number): void {
+    this.#drop(page);
+  }
+
   clear(): void {
     for (const page of [...this.#entries.keys()]) this.#drop(page);
   }

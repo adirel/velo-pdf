@@ -9,6 +9,13 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Velo PDF</title>
+    <script>
+      // Apply the saved theme before first paint.
+      try {
+        const theme = localStorage.getItem("velo.theme");
+        if (theme === "ember" || theme === "daylight") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -35,6 +42,13 @@
         <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" /></symbol>
         <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></symbol>
         <symbol id="i-offline" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01M2 9a14.5 14.5 0 0 1 20 0" /></symbol>
+        <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4.5-1L19.3 8.2a2.1 2.1 0 0 0-3-3L5.5 16z" /><path d="M14.5 7l2.5 2.5" /></symbol>
+        <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6" /></symbol>
+        <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6" /><path d="M20 4v5h-5" /></symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+        <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" /><path d="M8 3v5h7V3M8 21v-6h8v6" /></symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z" /><circle cx="7.5" cy="11.5" r="1" /><circle cx="10.5" cy="7.5" r="1" /><circle cx="15.5" cy="8" r="1" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
       </defs>
     </svg>
 
@@ -66,9 +80,20 @@
       <div id="tools" class="cluster" hidden>
         <button id="tool-hand" class="icon-btn toggle" title="Hand tool: drag to pan (H)" aria-pressed="true"><svg><use href="#i-hand" /></svg></button>
         <button id="tool-select" class="icon-btn toggle" title="Select text (T)" aria-pressed="false"><svg><use href="#i-text" /></svg></button>
+        <button id="tool-draw" class="icon-btn toggle" title="Draw (P)" aria-pressed="false"><svg><use href="#i-pen" /></svg></button>
+        <button id="tool-write" class="icon-btn toggle" title="Add text (A)" aria-pressed="false"><svg><use href="#i-type" /></svg></button>
+        <button id="rotate-btn" class="icon-btn" title="Rotate this page (R, Shift+R counter-clockwise)"><svg><use href="#i-rotate" /></svg></button>
         <span class="divider"></span>
         <button id="search-btn" class="icon-btn" title="Search (Ctrl+F)"><svg><use href="#i-search" /></svg></button>
         <button id="dark-btn" class="icon-btn toggle" title="Dark pages (D)" aria-pressed="false"><svg><use href="#i-moon" /></svg></button>
+      </div>
+      <div class="theme-picker">
+        <button id="theme-btn" class="icon-btn" title="Theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-menu"><svg><use href="#i-palette" /></svg></button>
+        <div id="theme-menu" class="theme-menu" role="menu" hidden>
+          <button class="theme-option" role="menuitemradio" data-theme-value="neon"><span class="theme-swatch neon"></span>Neon<svg><use href="#i-check" /></svg></button>
+          <button class="theme-option" role="menuitemradio" data-theme-value="ember"><span class="theme-swatch ember"></span>Ember<svg><use href="#i-check" /></svg></button>
+          <button class="theme-option" role="menuitemradio" data-theme-value="daylight"><span class="theme-swatch daylight"></span>Daylight<svg><use href="#i-check" /></svg></button>
+        </div>
       </div>
       <a class="icon-btn github-link" href="https://github.com/adirel/velo-pdf" target="_blank" rel="noopener" title="Velo PDF on GitHub" aria-label="Velo PDF on GitHub">
         <svg><use href="#i-github" /></svg>
@@ -85,6 +110,44 @@
       <button id="search-prev" class="icon-btn" title="Previous match (Shift+Enter)"><svg><use href="#i-up" /></svg></button>
       <button id="search-next" class="icon-btn" title="Next match (Enter)"><svg><use href="#i-down" /></svg></button>
       <button id="search-close" class="icon-btn" title="Close (Esc)"><svg><use href="#i-close" /></svg></button>
+    </div>
+
+    <div id="editbar" class="editbar" role="toolbar" aria-label="Edit" hidden>
+      <div id="edit-options" class="edit-group">
+        <div class="swatches" role="radiogroup" aria-label="Color">
+          <button class="swatch" data-color="#e11d48" style="--swatch: #e11d48" aria-label="Red"></button>
+          <button class="swatch" data-color="#f59e0b" style="--swatch: #f59e0b" aria-label="Orange"></button>
+          <button class="swatch" data-color="#16a34a" style="--swatch: #16a34a" aria-label="Green"></button>
+          <button class="swatch" data-color="#2563eb" style="--swatch: #2563eb" aria-label="Blue"></button>
+          <button class="swatch" data-color="#111827" style="--swatch: #111827" aria-label="Black"></button>
+          <label class="swatch custom" title="Custom color"><input id="edit-color" type="color" value="#e11d48" aria-label="Custom color" /></label>
+        </div>
+        <label id="width-control" class="edit-field" title="Line width">
+          <svg><use href="#i-pen" /></svg>
+          <input id="edit-width" type="range" min="1" max="24" value="3" />
+          <span id="width-value" class="edit-value">3</span>
+        </label>
+        <div id="text-controls" class="edit-field">
+          <select id="edit-font" aria-label="Font">
+            <option value='"Inter Variable", sans-serif'>Inter</option>
+            <option value="Arial, sans-serif">Arial</option>
+            <option value='"Times New Roman", serif'>Times New Roman</option>
+            <option value="Georgia, serif">Georgia</option>
+            <option value='"Courier New", monospace'>Courier New</option>
+            <option value='"Comic Sans MS", cursive'>Comic Sans</option>
+            <option value="Orbitron, sans-serif">Orbitron</option>
+          </select>
+          <select id="edit-size" aria-label="Font size">
+            <option>10</option><option>12</option><option>14</option><option selected>18</option><option>24</option><option>32</option><option>48</option><option>72</option>
+          </select>
+        </div>
+      </div>
+      <div id="edit-changes" class="edit-group">
+        <span id="edit-count" class="edit-count"></span>
+        <button id="edit-undo" class="icon-btn" title="Undo (Ctrl+Z)"><svg><use href="#i-undo" /></svg></button>
+        <button id="edit-discard" class="ghost-btn" title="Discard all changes and go back to the original">Discard</button>
+        <button id="edit-save" class="primary-btn small" title="Save a copy with the changes (Ctrl+S)"><svg><use href="#i-save" /></svg><span>Save copy</span></button>
+      </div>
     </div>
 
     <div id="scrim" class="scrim" hidden></div>

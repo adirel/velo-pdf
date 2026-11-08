@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type { PageOverlay } from "../edit/AnnotationLayer";
 import { CanvasCache } from "./CanvasCache";
 import { PAGE_GAP, PageLayout } from "./PageLayout";
 import { PageTextLayer, type HighlightRange } from "./PageTextLayer";
@@ -90,6 +91,11 @@ export class PdfViewer {
   #revealPage: number | null = null;
   /** Document offset of the scroll window's top (0 unless the document is taller than SCROLL_WINDOW). */
   #base = 0;
+  /** Extra clockwise rotation per page, applied on top of the page's own /Rotate. */
+  #rotations = new Map<number, number>();
+
+  /** Decorations (drawings, text) mounted on every visible page. */
+  overlay: PageOverlay | null = null;
 
   onStateChange: (state: ViewerState) => void = () => {};
 
@@ -113,6 +119,40 @@ export class PdfViewer {
       pageCount: this.#layout?.count ?? 0,
       scale: this.#scale,
     };
+  }
+
+  get document(): PDFDocumentProxy | null {
+    return this.#doc;
+  }
+
+  rotation(page: number): number {
+    return this.#rotations.get(page) ?? 0;
+  }
+
+  /** Shows a page rotated clockwise by `degrees` (a multiple of 90) beyond its own rotation. */
+  setRotation(page: number, degrees: number): void {
+    const doc = this.#doc;
+    degrees = ((degrees % 360) + 360) % 360;
+    if (!doc || degrees === this.rotation(page)) return;
+    if (degrees) this.#rotations.set(page, degrees);
+    else this.#rotations.delete(page);
+    const generation = this.#generation;
+    void doc.getPage(page + 1).then((pdfPage) => {
+      if (generation !== this.#generation || this.rotation(page) !== degrees) return;
+      this.#cache.delete(page);
+      const slot = this.#slots.get(page);
+      if (slot) {
+        slot.canvas = null;
+        this.#setDetail(slot, null);
+        slot.text?.destroy();
+        slot.text = null;
+      }
+      const { width, height } = pdfPage.getViewport({ scale: 1, rotation: pdfPage.rotate + degrees });
+      this.#layout!.setBaseSize(page, width, height);
+      this.#relayout();
+      this.overlay?.refresh(page);
+      this.#scheduleUpdate();
+    });
   }
 
   async load(doc: PDFDocumentProxy, fileSize: number): Promise<void> {
@@ -151,6 +191,7 @@ export class PdfViewer {
     this.#highlights = null;
     this.#revealPage = null;
     this.#base = 0;
+    this.#rotations.clear();
     this.#content.style.width = this.#content.style.height = "0";
   }
 
@@ -406,6 +447,7 @@ export class PdfViewer {
     return {
       page,
       scale: full,
+      rotation: this.rotation(page),
       clip: { x, y, width: Math.ceil(area.x1 * ratio) - x, height: Math.ceil(area.y1 * ratio) - y },
     };
   }
@@ -457,9 +499,9 @@ export class PdfViewer {
       const cached = this.#cache.get(page);
       if (!cached) {
         // Something on screen immediately, even mid-fling; sharp version follows.
-        previews.push({ page, scale: target * PREVIEW_FACTOR });
+        previews.push({ page, scale: target * PREVIEW_FACTOR, rotation: this.rotation(page) });
       } else if (!this.#interacting && Math.abs(cached.scale - target) / target > 0.02) {
-        sharp.push({ page, scale: target });
+        sharp.push({ page, scale: target, rotation: this.rotation(page) });
       }
     }
     return [...previews, ...sharp];
@@ -481,9 +523,11 @@ export class PdfViewer {
     this.#positionSlot(page, slot);
     this.#showCached(page, slot);
     this.#content.append(el);
+    this.overlay?.attach(page, el);
   }
 
   #removeSlot(page: number, slot: Slot): void {
+    this.overlay?.detach(page);
     this.#setDetail(slot, null);
     slot.text?.destroy();
     slot.el.remove();
@@ -511,6 +555,11 @@ export class PdfViewer {
   }
 
   #onRendered(request: RenderRequest, canvas: HTMLCanvasElement): void {
+    // Rendered before the page was rotated.
+    if ((request.rotation ?? 0) !== this.rotation(request.page)) {
+      canvas.width = canvas.height = 0;
+      return;
+    }
     if (request.clip) {
       const slot = this.#slots.get(request.page);
       if (slot) this.#showDetail(request.page, slot, { canvas, scale: request.scale, clip: request.clip });
@@ -535,7 +584,7 @@ export class PdfViewer {
     try {
       const pdfPage = await this.#doc!.getPage(page + 1);
       if (slot.text !== text) return;
-      await text.build(pdfPage);
+      await text.build(pdfPage, this.rotation(page));
     } catch (err) {
       if (slot.text === text) console.error(`Failed to build text layer for page ${page + 1}`, err);
       return;
@@ -569,7 +618,7 @@ export class PdfViewer {
 
   #learnSize(page: PDFPageProxy): void {
     if (this.#sizesFixed) return;
-    const { width, height } = page.getViewport({ scale: 1 });
+    const { width, height } = page.getViewport({ scale: 1, rotation: page.rotate + this.rotation(page.pageNumber - 1) });
     if (this.#layout?.setBaseSize(page.pageNumber - 1, width, height)) {
       this.#relayout();
     }
@@ -589,7 +638,7 @@ export class PdfViewer {
       );
       if (generation !== this.#generation) return;
       for (const page of pages) {
-        const { width, height } = page.getViewport({ scale: 1 });
+        const { width, height } = page.getViewport({ scale: 1, rotation: page.rotate + this.rotation(page.pageNumber - 1) });
         changed = layout.setBaseSize(page.pageNumber - 1, width, height) || changed;
       }
       // Relayout in batches so a mixed-size document converges quickly without thrashing.

@@ -17,12 +17,14 @@ export interface RenderRequest {
   page: number;
   /** Device pixels per PDF unit. */
   scale: number;
+  /** Extra clockwise rotation on top of the page's own. */
+  rotation?: number;
   /** Render only this region (a high-zoom "detail" render). */
   clip?: Clip;
 }
 
 // A page's whole-page render and its detail render are independent jobs.
-const keyOf = (r: RenderRequest) => (r.clip ? `${r.page}:detail` : `${r.page}`);
+const keyOf = (r: RenderRequest) => `${r.page}:${r.rotation ?? 0}${r.clip ? ":detail" : ""}`;
 
 const sameClip = (a?: Clip, b?: Clip) =>
   a === b ||
@@ -106,6 +108,7 @@ export class RenderQueue {
       const { clip } = request;
       const viewport = page.getViewport({
         scale: request.scale,
+        rotation: page.rotate + (request.rotation ?? 0),
         offsetX: clip ? -clip.x : 0,
         offsetY: clip ? -clip.y : 0,
       });

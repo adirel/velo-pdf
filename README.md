@@ -63,6 +63,10 @@ about a second, you can jump to any page in under 0.1 s, and scrolling never stu
 - 🔍 **Instant zoom** with the mouse wheel or pinch, anchored at the cursor; razor-sharp up to 800%.
 - 🔎 **Full-text search** (`Ctrl` `F`) with streamed results: the first hit appears in milliseconds.
 - ✍️ **Text selection** tool to select and copy text.
+- 🖊️ **Draw and write on pages**: freehand pen with colors and widths, and text with a choice of font, size and color (any language, including Hebrew).
+- 🔄 **Rotate pages** one at a time.
+- 💾 **Save as a copy**: edits stay pending (with undo) until you save a new PDF; the original file is never touched. *Discard* returns to the original.
+- 🎨 **Three themes** (Neon, Ember, Daylight), remembered between visits.
 - 🌙 **Dark reading mode** for night reading.
 - ✋ **Drag to pan** with the left mouse button, with a smooth glide on release.
 - 🕘 **Recent files** with "continue reading": reopens each file at the page you left off.
@@ -103,6 +107,12 @@ File handling comes from `file_handlers` in the manifest ([`vite.config.ts`](vit
 | Select text | `T`, then drag over text |
 | Search | `Ctrl` `F`, then `Enter` / `Shift` `Enter` (or `F3`) for next / previous |
 | Dark pages | `D` |
+| Draw | `P`, then drag on a page |
+| Add text | `A`, click on a page, type, `Enter` to place (`Shift` `Enter` for a new line) |
+| Rotate current page | `R` (clockwise) · `Shift` `R` (counter-clockwise) |
+| Undo last edit | `Ctrl` `Z` |
+| Save a copy with edits | `Ctrl` `S` |
+| Back to reading | `Esc` or `H` |
 | Scroll | Scrollbars, `PageUp` / `PageDown`, arrows, `Home` / `End` |
 | Open a file | `Ctrl` `O`, the menu, or drop a PDF anywhere |
 | Go to page | Type a number in the page box and press `Enter` |
@@ -171,9 +181,11 @@ Intel Core Ultra 7 155H laptop, median of 5 runs (10k) and 3 runs (100k). Test f
 ## 🗺️ Roadmap
 
 - [ ] Thumbnails sidebar and outline / bookmarks
-- [ ] Clickable links, rotation, two-page layout, print
+- [ ] Clickable links, two-page layout, print
+- [ ] Move / erase individual drawings and text
 - [ ] Faster open for huge non-linearized files
 - [ ] Rendering inside a Worker with `OffscreenCanvas`
+- [x] Drawing, text, page rotation and save-as-copy; themes
 - [x] Full-text search, text selection, dark mode
 - [x] 100,000-page documents at any zoom
 - [x] Recent files with resume position

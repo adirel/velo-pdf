@@ -25,11 +25,12 @@ export class PageTextLayer {
     return this.#layer !== null;
   }
 
-  async build(page: PDFPageProxy): Promise<void> {
+  /** `rotation` is extra clockwise rotation on top of the page's own. */
+  async build(page: PDFPageProxy, rotation = 0): Promise<void> {
     const layer = new TextLayer({
       textContentSource: page.streamTextContent(),
       container: this.div,
-      viewport: page.getViewport({ scale: 1 }),
+      viewport: page.getViewport({ scale: 1, rotation: page.rotate + rotation }),
     });
     await layer.render();
     this.#layer = layer;

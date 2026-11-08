@@ -3,6 +3,9 @@ import "@fontsource/orbitron/600.css";
 import "@fontsource/orbitron/800.css";
 import "./style.css";
 import "./textLayer.css";
+import { AnnotationLayer } from "./edit/AnnotationLayer";
+import { EditSession } from "./edit/EditSession";
+import { buildEditedPdf } from "./edit/savePdf";
 import { openPdf } from "./pdf/openPdf";
 import {
   clearRecent,
@@ -36,8 +39,21 @@ const heroRecent = $<HTMLUListElement>("hero-recent");
 const viewer = new PdfViewer(scroller);
 viewer.onStateChange = showState;
 
+const session = new EditSession();
+const annotations = new AnnotationLayer(session, () => viewer.document, (page) => viewer.rotation(page));
+viewer.overlay = annotations;
+session.onChange = (pages) => {
+  for (const page of pages) {
+    viewer.setRotation(page, session.rotation(page));
+    annotations.refresh(page);
+  }
+  updateEditbar();
+};
+
 /** History id of the open document, used to remember the last page viewed. */
 let currentId: string | null = null;
+/** The open file, needed to write an edited copy. */
+let currentFile: File | null = null;
 let savePageTimer = 0;
 
 function showState({ page, pageCount: count, scale }: ViewerState): void {
@@ -61,7 +77,18 @@ function showStatus(text: string | null, autoHideMs = 0): void {
 
 let openToken = 0;
 
-async function openFile(file: File, handle?: FileSystemFileHandle): Promise<void> {
+/** Asks before throwing away unsaved edits. Returns false if the user wants to keep them. */
+function confirmDiscard(): boolean {
+  if (!session.dirty) return true;
+  if (!confirm("You have unsaved changes. Discard them?")) return false;
+  annotations.cancelText();
+  session.clear();
+  return true;
+}
+
+async function openFile(file: File, handle?: FileSystemFileHandle, startPage?: number): Promise<void> {
+  annotations.commitText();
+  if (!confirmDiscard()) return;
   const token = ++openToken;
   closeMenu();
   showStatus(`Opening ${file.name}…`);
@@ -72,6 +99,7 @@ async function openFile(file: File, handle?: FileSystemFileHandle): Promise<void
     closeSearch();
     search = new PdfSearch(doc);
     await viewer.load(doc, file.size);
+    currentFile = file;
     empty.hidden = true;
     $("nav").hidden = $("zoom").hidden = $("tools").hidden = docChip.hidden = false;
     fileName.textContent = file.name;
@@ -79,10 +107,12 @@ async function openFile(file: File, handle?: FileSystemFileHandle): Promise<void
     document.title = `${file.name} · Velo PDF`;
 
     const entry = await saveRecent(file, handle);
-    if (entry.page > 1) viewer.goToPage(entry.page);
+    const page = startPage ?? entry.page;
+    if (page > 1) viewer.goToPage(page);
     currentId = entry.id;
     showState(viewer.state);
     showStatus(null);
+    updateEditbar();
     scroller.focus();
     void renderRecent();
   } catch (err) {
@@ -93,7 +123,10 @@ async function openFile(file: File, handle?: FileSystemFileHandle): Promise<void
 }
 
 function goHome(): void {
+  annotations.commitText();
+  if (!confirmDiscard()) return;
   openToken++;
+  currentFile = null;
   currentId = null;
   closeSearch();
   search = null;
@@ -101,6 +134,8 @@ function goHome(): void {
   empty.hidden = false;
   $("nav").hidden = $("zoom").hidden = $("tools").hidden = docChip.hidden = true;
   document.title = "Velo PDF";
+  if (tool === "draw" || tool === "write") setTool("hand");
+  updateEditbar();
   closeMenu();
   void renderRecent();
 }
@@ -203,7 +238,10 @@ menuButton.addEventListener("click", () => (sidebar.classList.contains("open") ?
 $("menu-close").addEventListener("click", closeMenu);
 scrim.addEventListener("click", closeMenu);
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeMenu();
+  if (e.key === "Escape") {
+    closeMenu();
+    closeThemeMenu();
+  }
 });
 
 // ---- Opening files ---------------------------------------------------------------
@@ -285,7 +323,7 @@ let drag: { x: number; y: number; time: number; vx: number; vy: number } | null 
 let glideFrame = 0;
 
 scroller.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0 || e.pointerType === "touch" || !hasDocument() || tool === "select") return;
+  if (e.button !== 0 || e.pointerType === "touch" || !hasDocument() || tool !== "hand") return;
   // Leave clicks on the scrollbars alone.
   const rect = scroller.getBoundingClientRect();
   if (e.clientX - rect.left >= scroller.clientWidth || e.clientY - rect.top >= scroller.clientHeight) return;
@@ -341,6 +379,8 @@ window.addEventListener("keydown", (e) => {
     "+": () => viewer.zoomBy(1.25),
     "-": () => viewer.zoomBy(0.8),
     "0": () => viewer.fitPage(),
+    z: () => hasDocument() && session.undo(),
+    s: () => hasDocument() && session.dirty && void saveCopy(),
   };
   const action = actions[e.key.toLowerCase()];
   if (action) {
@@ -349,9 +389,9 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// ---- Tools: hand / select text, dark pages ---------------------------------------
+// ---- Tools: hand / select text / draw / write, dark pages -------------------------
 
-type Tool = "hand" | "select";
+type Tool = "hand" | "select" | "draw" | "write";
 let tool: Tool = "hand";
 
 const stored = (key: string) => {
@@ -370,11 +410,18 @@ const store = (key: string, value: string) => {
 };
 
 function setTool(next: Tool): void {
+  annotations.commitText();
   tool = next;
   scroller.classList.toggle("select-mode", tool === "select");
-  $("tool-hand").setAttribute("aria-pressed", String(tool === "hand"));
-  $("tool-select").setAttribute("aria-pressed", String(tool === "select"));
-  store("velo.tool", tool);
+  scroller.classList.toggle("draw-mode", tool === "draw");
+  scroller.classList.toggle("text-mode", tool === "write");
+  annotations.tool = tool === "draw" ? "draw" : tool === "write" ? "text" : null;
+  for (const t of ["hand", "select", "draw", "write"] as const) {
+    $(`tool-${t}`).setAttribute("aria-pressed", String(tool === t));
+  }
+  // Editing tools aren't remembered: a fresh session starts in reading mode.
+  if (tool === "hand" || tool === "select") store("velo.tool", tool);
+  updateEditbar();
 }
 
 function setDarkPages(dark: boolean): void {
@@ -385,16 +432,23 @@ function setDarkPages(dark: boolean): void {
 
 $("tool-hand").addEventListener("click", () => setTool("hand"));
 $("tool-select").addEventListener("click", () => setTool("select"));
+$("tool-draw").addEventListener("click", () => setTool(tool === "draw" ? "hand" : "draw"));
+$("tool-write").addEventListener("click", () => setTool(tool === "write" ? "hand" : "write"));
+$("rotate-btn").addEventListener("click", () => rotateCurrent(90));
 $("dark-btn").addEventListener("click", () => setDarkPages(!scroller.classList.contains("dark-pages")));
 setTool(stored("velo.tool") === "select" ? "select" : "hand");
 setDarkPages(stored("velo.dark") === "1");
 
 window.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !hasDocument()) return;
-  if ((e.target as HTMLElement).tagName === "INPUT") return;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)) return;
   const key = e.key.toLowerCase();
   if (key === "h") setTool("hand");
   else if (key === "t") setTool("select");
+  else if (key === "p") setTool("draw");
+  else if (key === "a") setTool("write");
+  else if (key === "r") rotateCurrent(e.shiftKey ? -90 : 90);
+  else if (e.key === "Escape" && (tool === "draw" || tool === "write")) setTool("hand");
   else if (key === "d") setDarkPages(!scroller.classList.contains("dark-pages"));
   else if (e.key === "F3") {
     e.preventDefault();
@@ -402,6 +456,176 @@ window.addEventListener("keydown", (e) => {
     else step(e.shiftKey ? -1 : 1);
   }
 });
+
+// ---- Editing: rotate, edit bar, save a copy / discard -----------------------------
+
+const colorInput = $<HTMLInputElement>("edit-color");
+const widthInput = $<HTMLInputElement>("edit-width");
+const fontSelect = $<HTMLSelectElement>("edit-font");
+const sizeSelect = $<HTMLSelectElement>("edit-size");
+const swatches = [...document.querySelectorAll<HTMLButtonElement>(".swatch[data-color]")];
+
+function rotateCurrent(delta: number): void {
+  if (!hasDocument()) return;
+  annotations.commitText();
+  session.rotate(viewer.state.page - 1, delta);
+}
+
+function updateEditbar(): void {
+  const editing = hasDocument() && (tool === "draw" || tool === "write");
+  $("editbar").hidden = !hasDocument() || (!editing && !session.dirty);
+  $("edit-options").hidden = !editing;
+  $("width-control").hidden = tool !== "draw";
+  $("text-controls").hidden = tool !== "write";
+  $("edit-changes").hidden = !session.dirty;
+  const count = session.changeCount;
+  $("edit-count").textContent = `${count} change${count === 1 ? "" : "s"}`;
+}
+
+function setColor(color: string): void {
+  annotations.style.color = color;
+  colorInput.value = color;
+  for (const swatch of swatches) swatch.setAttribute("aria-checked", String(swatch.dataset.color === color));
+  store("velo.color", color);
+}
+
+for (const swatch of swatches) swatch.addEventListener("click", () => setColor(swatch.dataset.color!));
+colorInput.addEventListener("input", () => setColor(colorInput.value));
+widthInput.addEventListener("input", () => {
+  annotations.style.width = Number(widthInput.value);
+  $("width-value").textContent = widthInput.value;
+  store("velo.width", widthInput.value);
+});
+fontSelect.addEventListener("change", () => {
+  annotations.style.font = fontSelect.value;
+  store("velo.font", fontSelect.value);
+});
+sizeSelect.addEventListener("change", () => {
+  annotations.style.size = Number(sizeSelect.value);
+  store("velo.size", sizeSelect.value);
+});
+// Restore the last pen/text style.
+const savedColor = stored("velo.color");
+setColor(savedColor && /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : "#e11d48");
+for (const [input, key] of [
+  [widthInput, "velo.width"],
+  [fontSelect, "velo.font"],
+  [sizeSelect, "velo.size"],
+] as const) {
+  const value = stored(key);
+  if (value === null) continue;
+  const before = input.value;
+  input.value = value;
+  // An unknown option leaves a select empty: keep the default instead.
+  if (!input.value) input.value = before;
+  input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input"));
+}
+
+$("edit-undo").addEventListener("click", () => session.undo());
+$("edit-discard").addEventListener("click", () => {
+  annotations.commitText();
+  if (!session.dirty || !confirm("Discard all changes and go back to the original?")) return;
+  session.clear();
+  showStatus("Changes discarded.", 2500);
+});
+$("edit-save").addEventListener("click", () => void saveCopy());
+
+const copyName = (name: string) => `${name.replace(/\.pdf$/i, "")} (edited).pdf`;
+
+let saving = false;
+
+async function saveCopy(): Promise<void> {
+  annotations.commitText();
+  const file = currentFile;
+  const doc = viewer.document;
+  if (!file || !doc || !session.dirty || saving) return;
+  saving = true;
+  const name = copyName(file.name);
+  try {
+    // Ask where to save first, while the click still counts as a user gesture.
+    let handle: FileSystemFileHandle | undefined;
+    if (window.showSaveFilePicker) {
+      try {
+        handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: "PDF document", accept: { "application/pdf": [".pdf"] } }],
+        });
+      } catch (err) {
+        if ((err as DOMException).name === "AbortError") return;
+        throw err;
+      }
+    }
+    showStatus("Saving copy…");
+    const bytes = await buildEditedPdf(file, doc, session);
+    let saved: File;
+    if (handle) {
+      const writable = await handle.createWritable();
+      await writable.write(bytes);
+      await writable.close();
+      saved = await handle.getFile();
+    } else {
+      saved = new File([bytes], name, { type: "application/pdf" });
+      const url = URL.createObjectURL(saved);
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }
+    // Continue in the saved copy, on the same page.
+    const page = viewer.state.page;
+    session.clear();
+    await openFile(saved, handle, page);
+    showStatus(`Saved ${saved.name}`, 4000);
+  } catch (err) {
+    console.error(err);
+    showStatus(`Could not save the copy: ${(err as Error).message}`, 6000);
+  } finally {
+    saving = false;
+  }
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (session.dirty) e.preventDefault();
+});
+
+// ---- Theme -----------------------------------------------------------------------
+
+const THEMES = ["neon", "ember", "daylight"] as const;
+type Theme = (typeof THEMES)[number];
+const THEME_COLORS: Record<Theme, string> = { neon: "#070914", ember: "#120a08", daylight: "#eef1f8" };
+const themeButton = $<HTMLButtonElement>("theme-btn");
+const themeMenu = $<HTMLDivElement>("theme-menu");
+
+function setTheme(theme: Theme): void {
+  if (theme === "neon") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme]);
+  for (const option of themeMenu.querySelectorAll<HTMLElement>("[data-theme-value]")) {
+    option.setAttribute("aria-checked", String(option.dataset.themeValue === theme));
+  }
+  store("velo.theme", theme);
+}
+
+function closeThemeMenu(): void {
+  themeMenu.hidden = true;
+  themeButton.setAttribute("aria-expanded", "false");
+}
+
+themeButton.addEventListener("click", (e) => {
+  e.stopPropagation();
+  themeMenu.hidden = !themeMenu.hidden;
+  themeButton.setAttribute("aria-expanded", String(!themeMenu.hidden));
+});
+themeMenu.addEventListener("click", (e) => {
+  const option = (e.target as HTMLElement).closest<HTMLElement>("[data-theme-value]");
+  if (!option) return;
+  setTheme(option.dataset.themeValue as Theme);
+  closeThemeMenu();
+});
+document.addEventListener("click", (e) => {
+  if (!themeMenu.hidden && !(e.target as HTMLElement).closest(".theme-picker")) closeThemeMenu();
+});
+const savedTheme = stored("velo.theme");
+setTheme(THEMES.includes(savedTheme as Theme) ? (savedTheme as Theme) : "neon");
 
 // ---- Search ----------------------------------------------------------------------
 
