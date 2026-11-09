@@ -21,7 +21,26 @@ export interface TextNote {
   color: string;
 }
 
-export type Annotation = InkStroke | TextNote;
+/** A saved handwritten signature, drawn once on a pad. Strokes are in the pad's units, origin at the top-left. */
+export interface Signature {
+  width: number;
+  height: number;
+  lineWidth: number;
+  strokes: number[][];
+}
+
+/** A signature stamped on a page: top-left at (x, y), rotated by `angle` degrees and scaled by `scale`. */
+export interface SignatureStamp extends Signature {
+  kind: "signature";
+  page: number;
+  x: number;
+  y: number;
+  angle: number;
+  scale: number;
+  color: string;
+}
+
+export type Annotation = InkStroke | TextNote | SignatureStamp;
 
 type Change = { kind: "annotation"; annotation: Annotation } | { kind: "rotate"; page: number; from: number };
 

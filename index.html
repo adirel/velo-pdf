@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
     <meta name="theme-color" content="#070914" />
-    <meta name="description" content="Velo PDF: instant viewing for massive PDF files. Local, offline, zero lag." />
+    <meta name="description" content="Free, private PDF viewer and editor in your browser: open huge PDFs instantly, sign, write, draw and rotate pages. Files never leave your device. Works offline." />
+    <link rel="canonical" href="https://jolly-horse-319b11.netlify.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Velo PDF" />
+    <meta property="og:title" content="Velo PDF: free, private PDF viewer and editor" />
+    <meta property="og:description" content="Open huge PDFs instantly. Sign, write, draw and rotate pages. Nothing is uploaded: files never leave your device." />
+    <meta property="og:url" content="https://jolly-horse-319b11.netlify.app/" />
+    <meta property="og:image" content="https://jolly-horse-319b11.netlify.app/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"WebApplication","name":"Velo PDF","url":"https://jolly-horse-319b11.netlify.app/","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, ChromeOS, Android","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free, private PDF viewer and editor: open huge PDFs instantly, sign, write, draw and rotate pages. Files never leave your device.","sameAs":["https://github.com/adirel/velo-pdf"]}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -48,6 +59,7 @@
         <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
         <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" /><path d="M8 3v5h7V3M8 21v-6h8v6" /></symbol>
         <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z" /><circle cx="7.5" cy="11.5" r="1" /><circle cx="10.5" cy="7.5" r="1" /><circle cx="15.5" cy="8" r="1" /></symbol>
+        <symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 17c2.5-3 4-8 6-8 1.5 0 0 6 2 6s2.5-3 4-3 1 3 2.5 3H21" /><path d="M3 21h18" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
       </defs>
     </svg>
@@ -82,6 +94,7 @@
         <button id="tool-select" class="icon-btn toggle" title="Select text (T)" aria-pressed="false"><svg><use href="#i-text" /></svg></button>
         <button id="tool-draw" class="icon-btn toggle" title="Draw (P)" aria-pressed="false"><svg><use href="#i-pen" /></svg></button>
         <button id="tool-write" class="icon-btn toggle" title="Add text (A)" aria-pressed="false"><svg><use href="#i-type" /></svg></button>
+        <button id="tool-sign" class="icon-btn toggle" title="Sign (S)" aria-pressed="false"><svg><use href="#i-sign" /></svg></button>
         <button id="rotate-btn" class="icon-btn" title="Rotate this page (R, Shift+R counter-clockwise)"><svg><use href="#i-rotate" /></svg></button>
         <span class="divider"></span>
         <button id="search-btn" class="icon-btn" title="Search (Ctrl+F)"><svg><use href="#i-search" /></svg></button>
@@ -141,6 +154,14 @@
             <option>10</option><option>12</option><option>14</option><option selected>18</option><option>24</option><option>32</option><option>48</option><option>72</option>
           </select>
         </div>
+        <div id="sign-controls" class="edit-field">
+          <select id="sign-size" aria-label="Signature size">
+            <option value="110">Small</option>
+            <option value="160" selected>Medium</option>
+            <option value="230">Large</option>
+          </select>
+          <button id="sign-redraw" class="ghost-btn neutral" title="Draw a new signature">Redraw</button>
+        </div>
       </div>
       <div id="edit-changes" class="edit-group">
         <span id="edit-count" class="edit-count"></span>
@@ -156,6 +177,20 @@
         <div class="confirm-actions">
           <button id="confirm-cancel" class="ghost-btn neutral" value="cancel">Keep editing</button>
           <button id="confirm-ok" class="primary-btn small danger" value="ok">Discard</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="sign-dialog" class="confirm-dialog sign-dialog">
+      <form method="dialog">
+        <p>Draw your signature</p>
+        <canvas class="sign-pad" width="480" height="180" aria-label="Signature pad"></canvas>
+        <p class="sign-hint">It's saved in this browser only, so you can stamp it on any PDF with one click.</p>
+        <div class="confirm-actions">
+          <button type="button" class="ghost-btn neutral" data-sign-clear>Clear</button>
+          <span class="spacer"></span>
+          <button class="ghost-btn neutral" value="cancel">Cancel</button>
+          <button class="primary-btn small sign-save" value="ok">Use signature</button>
         </div>
       </form>
     </dialog>
@@ -206,6 +241,13 @@
           <li><svg><use href="#i-offline" /></svg>Works offline, installs like a desktop app</li>
           <li><svg><use href="#i-shield" /></svg>Local only: nothing is uploaded</li>
         </ul>
+        <nav class="tool-links" aria-label="Free PDF tools">
+          <a href="/sign-pdf/">Sign PDF</a>
+          <a href="/annotate-pdf/">Write on PDF</a>
+          <a href="/rotate-pdf/">Rotate PDF</a>
+          <a href="/large-pdf-viewer/">Huge PDF viewer</a>
+          <a href="/he/sign-pdf/" lang="he" dir="rtl">חתימה על PDF</a>
+        </nav>
         <div id="hero-recent-wrap" class="hero-recent" hidden>
           <h2>Continue reading</h2>
           <ul id="hero-recent" class="recent-list cards"></ul>

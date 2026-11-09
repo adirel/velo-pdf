@@ -1,9 +1,9 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { BASELINE, LINE_HEIGHT, type Annotation, type EditSession, type InkStroke } from "./EditSession";
+import { BASELINE, LINE_HEIGHT, type Annotation, type EditSession, type InkStroke, type Signature } from "./EditSession";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export type EditTool = "draw" | "text";
+export type EditTool = "draw" | "text" | "sign";
 
 export interface EditStyle {
   color: string;
@@ -13,6 +13,8 @@ export interface EditStyle {
   font: string;
   /** Font size in PDF points. */
   size: number;
+  /** Width of a stamped signature, in PDF points. */
+  signatureWidth: number;
 }
 
 /** Per-page decoration the viewer mounts on each visible page. */
@@ -52,7 +54,11 @@ export class AnnotationLayer implements PageOverlay {
   #editing: Editing | null = null;
   #stroke: { annotation: InkStroke; path: SVGPathElement; pointerId: number } | null = null;
   tool: EditTool | null = null;
-  style: EditStyle = { color: "#e11d48", width: 3, font: '"Inter Variable", sans-serif', size: 18 };
+  style: EditStyle = { color: "#e11d48", width: 3, font: '"Inter Variable", sans-serif', size: 18, signatureWidth: 160 };
+  /** The user's saved signature, if any. */
+  signature: Signature | null = null;
+  /** Called when the sign tool is used but no signature has been drawn yet. */
+  onNeedSignature: () => void = () => {};
 
   constructor(
     private readonly session: EditSession,
@@ -151,6 +157,7 @@ export class AnnotationLayer implements PageOverlay {
     if (!this.tool || e.button !== 0 || !mounted.size) return;
     e.preventDefault();
     e.stopPropagation();
+    if (this.tool === "sign") return this.#stampSignature(page, mounted, e);
     if (this.tool === "text") {
       // A click outside the box being typed in just finishes it.
       if (this.#editing) return this.commitText();
@@ -192,6 +199,29 @@ export class AnnotationLayer implements PageOverlay {
     this.#stroke = null;
     stroke.path.remove();
     this.session.add(stroke.annotation);
+  }
+
+  /** Places the saved signature centered on the pointer. */
+  #stampSignature(page: number, mounted: Mounted, e: PointerEvent): void {
+    const signature = this.signature;
+    if (!signature) return this.onNeedSignature();
+    const { x, y } = this.#toPage(mounted, e.clientX, e.clientY);
+    const scale = this.style.signatureWidth / signature.width;
+    // Upright on screen, like text.
+    const angle = -this.rotationOf(page);
+    const rad = (angle * Math.PI) / 180;
+    const hx = (signature.width * scale) / 2;
+    const hy = (signature.height * scale) / 2;
+    this.session.add({
+      kind: "signature",
+      page,
+      x: round(x - (hx * Math.cos(rad) - hy * Math.sin(rad))),
+      y: round(y - (hx * Math.sin(rad) + hy * Math.cos(rad))),
+      angle,
+      scale,
+      color: this.style.color,
+      ...signature,
+    });
   }
 
   #startText(page: number, mounted: Mounted, e: PointerEvent): void {
@@ -248,16 +278,27 @@ function pathData(points: number[]): string {
   return d;
 }
 
+function strokePath(points: number[], color: string, width: number): SVGPathElement {
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", pathData(points));
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", color);
+  path.setAttribute("stroke-width", String(width));
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  return path;
+}
+
 function render(annotation: Annotation): SVGElement {
-  if (annotation.kind === "ink") {
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", pathData(annotation.points));
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", annotation.color);
-    path.setAttribute("stroke-width", String(annotation.width));
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    return path;
+  if (annotation.kind === "ink") return strokePath(annotation.points, annotation.color, annotation.width);
+  if (annotation.kind === "signature") {
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute(
+      "transform",
+      `translate(${annotation.x} ${annotation.y}) rotate(${annotation.angle}) scale(${annotation.scale})`,
+    );
+    for (const points of annotation.strokes) g.append(strokePath(points, annotation.color, annotation.lineWidth));
+    return g;
   }
   const text = document.createElementNS(SVG_NS, "text");
   text.setAttribute("transform", `translate(${annotation.x} ${annotation.y}) rotate(${annotation.angle})`);

@@ -52,18 +52,16 @@ export async function buildEditedPdf(file: File, doc: PDFDocumentProxy, session:
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...invert(viewport.transform as Matrix))];
     for (const annotation of annotations) {
       if (annotation.kind === "ink") {
-        const pts = annotation.points;
+        ops.push(pushGraphicsState(), ...strokeOps([annotation.points], annotation.color, annotation.width), popGraphicsState());
+      } else if (annotation.kind === "signature") {
+        const rad = (annotation.angle * Math.PI) / 180;
+        const k = annotation.scale;
         ops.push(
           pushGraphicsState(),
-          setStrokingRgbColor(...rgb(annotation.color)),
-          setLineWidth(annotation.width),
-          setLineCap(LineCapStyle.Round),
-          setLineJoin(LineJoinStyle.Round),
-          moveTo(pts[0], pts[1]),
+          concatTransformationMatrix(Math.cos(rad) * k, Math.sin(rad) * k, -Math.sin(rad) * k, Math.cos(rad) * k, annotation.x, annotation.y),
+          ...strokeOps(annotation.strokes, annotation.color, annotation.lineWidth),
+          popGraphicsState(),
         );
-        if (pts.length === 2) ops.push(lineTo(pts[0], pts[1]));
-        for (let i = 2; i < pts.length; i += 2) ops.push(lineTo(pts[i], pts[i + 1]));
-        ops.push(stroke(), popGraphicsState());
       } else {
         const image = await rasterizeText(annotation);
         if (!image) continue;
@@ -88,6 +86,24 @@ export async function buildEditedPdf(file: File, doc: PDFDocumentProxy, session:
   }
 
   return (await pdf.save()) as Uint8Array<ArrayBuffer>;
+}
+
+/** Round-capped strokes through each point list ([x0, y0, x1, y1, …]). */
+function strokeOps(strokes: number[][], color: string, width: number): PDFOperator[] {
+  const ops = [
+    setStrokingRgbColor(...rgb(color)),
+    setLineWidth(width),
+    setLineCap(LineCapStyle.Round),
+    setLineJoin(LineJoinStyle.Round),
+  ];
+  for (const pts of strokes) {
+    ops.push(moveTo(pts[0], pts[1]));
+    // A lone point becomes a dot.
+    if (pts.length === 2) ops.push(lineTo(pts[0], pts[1]));
+    for (let i = 2; i < pts.length; i += 2) ops.push(lineTo(pts[i], pts[i + 1]));
+    ops.push(stroke());
+  }
+  return ops;
 }
 
 /** Draws a text note to a PNG. The box is relative to the note's origin, in points. */

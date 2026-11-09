@@ -1295,3 +1295,57 @@ body:has(.editbar:not([hidden])) .toast {
   background: linear-gradient(120deg, #f43f5e, #e11d48);
   box-shadow: 0 6px 20px rgb(225 29 72 / 0.35);
 }
+
+/* ---- Signature ----------------------------------------------------------------------- */
+
+.scroller.sign-mode .annot-layer {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: copy;
+}
+
+.sign-dialog {
+  width: min(540px, calc(100vw - 32px));
+}
+
+.sign-pad {
+  display: block;
+  width: 100%;
+  aspect-ratio: 480 / 180;
+  border: 1px dashed rgb(var(--c1) / 0.5);
+  border-radius: 12px;
+  background:
+    linear-gradient(transparent calc(75% - 1px), rgb(17 24 39 / 0.25) calc(75% - 1px), rgb(17 24 39 / 0.25) 75%, transparent 75%),
+    #fff;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sign-dialog .sign-hint {
+  margin: 10px 0 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sign-dialog:not(.has-ink) .sign-save {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.tool-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-top: 18px;
+  font-size: 13px;
+}
+
+.tool-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.tool-links a:hover {
+  color: var(--cyan);
+}

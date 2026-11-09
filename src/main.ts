@@ -6,6 +6,7 @@ import "./textLayer.css";
 import { AnnotationLayer } from "./edit/AnnotationLayer";
 import { EditSession } from "./edit/EditSession";
 import { buildEditedPdf } from "./edit/savePdf";
+import { drawSignature, loadSignature, storeSignature } from "./edit/SignaturePad";
 import { openPdf } from "./pdf/openPdf";
 import {
   clearRecent,
@@ -129,6 +130,7 @@ async function openFile(file: File, handle?: FileSystemFileHandle, startPage?: n
     showState(viewer.state);
     showStatus(null);
     updateEditbar();
+    applyLinkedTool();
     scroller.focus();
     void renderRecent();
   } catch (err) {
@@ -150,7 +152,7 @@ async function goHome(): Promise<void> {
   empty.hidden = false;
   $("nav").hidden = $("zoom").hidden = $("tools").hidden = docChip.hidden = true;
   document.title = "Velo PDF";
-  if (tool === "draw" || tool === "write") setTool("hand");
+  if (isEditTool(tool)) setTool("hand");
   updateEditbar();
   closeMenu();
   void renderRecent();
@@ -407,7 +409,8 @@ window.addEventListener("keydown", (e) => {
 
 // ---- Tools: hand / select text / draw / write, dark pages -------------------------
 
-type Tool = "hand" | "select" | "draw" | "write";
+type Tool = "hand" | "select" | "draw" | "write" | "sign";
+const isEditTool = (t: Tool) => t === "draw" || t === "write" || t === "sign";
 let tool: Tool = "hand";
 
 const stored = (key: string) => {
@@ -431,13 +434,16 @@ function setTool(next: Tool): void {
   scroller.classList.toggle("select-mode", tool === "select");
   scroller.classList.toggle("draw-mode", tool === "draw");
   scroller.classList.toggle("text-mode", tool === "write");
-  annotations.tool = tool === "draw" ? "draw" : tool === "write" ? "text" : null;
-  for (const t of ["hand", "select", "draw", "write"] as const) {
+  scroller.classList.toggle("sign-mode", tool === "sign");
+  annotations.tool = tool === "draw" ? "draw" : tool === "write" ? "text" : tool === "sign" ? "sign" : null;
+  for (const t of ["hand", "select", "draw", "write", "sign"] as const) {
     $(`tool-${t}`).setAttribute("aria-pressed", String(tool === t));
   }
   // Editing tools aren't remembered: a fresh session starts in reading mode.
   if (tool === "hand" || tool === "select") store("velo.tool", tool);
   updateEditbar();
+  // First use of the sign tool: draw the signature right away.
+  if (tool === "sign" && !annotations.signature) void redrawSignature();
 }
 
 function setDarkPages(dark: boolean): void {
@@ -450,6 +456,7 @@ $("tool-hand").addEventListener("click", () => setTool("hand"));
 $("tool-select").addEventListener("click", () => setTool("select"));
 $("tool-draw").addEventListener("click", () => setTool(tool === "draw" ? "hand" : "draw"));
 $("tool-write").addEventListener("click", () => setTool(tool === "write" ? "hand" : "write"));
+$("tool-sign").addEventListener("click", () => setTool(tool === "sign" ? "hand" : "sign"));
 $("rotate-btn").addEventListener("click", () => rotateCurrent(90));
 $("dark-btn").addEventListener("click", () => setDarkPages(!scroller.classList.contains("dark-pages")));
 setTool(stored("velo.tool") === "select" ? "select" : "hand");
@@ -465,8 +472,9 @@ window.addEventListener("keydown", (e) => {
   else if (key === "t") setTool("select");
   else if (key === "p") setTool("draw");
   else if (key === "a") setTool("write");
+  else if (key === "s") setTool("sign");
   else if (key === "r") rotateCurrent(e.shiftKey ? -90 : 90);
-  else if (e.key === "Escape" && (tool === "draw" || tool === "write")) setTool("hand");
+  else if (e.key === "Escape" && isEditTool(tool)) setTool("hand");
   else if (key === "d") setDarkPages(!scroller.classList.contains("dark-pages"));
   else if (e.key === "F3") {
     e.preventDefault();
@@ -474,6 +482,32 @@ window.addEventListener("keydown", (e) => {
     else step(e.shiftKey ? -1 : 1);
   }
 });
+
+// ---- Deep links: /?tool=sign|write|draw|rotate (landing pages, app shortcuts) -----
+
+let linkedTool = new URLSearchParams(location.search).get("tool");
+const LINKED_HINTS: Record<string, string> = {
+  sign: "Open a PDF to sign it",
+  write: "Open a PDF to write on it",
+  draw: "Open a PDF to draw on it",
+  rotate: "Open a PDF to rotate its pages",
+};
+if (linkedTool && !LINKED_HINTS[linkedTool]) linkedTool = null;
+if (linkedTool) {
+  // Keep the address clean so a reload or bookmark doesn't re-trigger it.
+  history.replaceState(null, "", location.pathname);
+  $("open").querySelector("span")!.textContent = LINKED_HINTS[linkedTool];
+}
+
+/** Once the first document is open, switches to the tool the link asked for. */
+function applyLinkedTool(): void {
+  const linked = linkedTool;
+  if (!linked) return;
+  linkedTool = null;
+  $("open").querySelector("span")!.textContent = "Open PDF";
+  if (linked === "rotate") showStatus("Press the rotate button (or R) to turn the current page.", 5000);
+  else setTool(linked as Tool);
+}
 
 // ---- Editing: rotate, edit bar, save a copy / discard -----------------------------
 
@@ -490,11 +524,12 @@ function rotateCurrent(delta: number): void {
 }
 
 function updateEditbar(): void {
-  const editing = hasDocument() && (tool === "draw" || tool === "write");
+  const editing = hasDocument() && isEditTool(tool);
   $("editbar").hidden = !hasDocument() || (!editing && !session.dirty);
   $("edit-options").hidden = !editing;
   $("width-control").hidden = tool !== "draw";
   $("text-controls").hidden = tool !== "write";
+  $("sign-controls").hidden = tool !== "sign";
   $("edit-changes").hidden = !session.dirty;
   const count = session.changeCount;
   $("edit-count").textContent = `${count} change${count === 1 ? "" : "s"}`;
@@ -537,6 +572,36 @@ for (const [input, key] of [
   // An unknown option leaves a select empty: keep the default instead.
   if (!input.value) input.value = before;
   input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input"));
+}
+
+// ---- Signature -------------------------------------------------------------------
+
+const signSize = $<HTMLSelectElement>("sign-size");
+annotations.signature = loadSignature();
+annotations.onNeedSignature = () => void redrawSignature();
+
+async function redrawSignature(): Promise<void> {
+  const signature = await drawSignature($<HTMLDialogElement>("sign-dialog"));
+  if (signature) {
+    annotations.signature = signature;
+    storeSignature(signature);
+    showStatus("Signature saved. Click on a page to sign.", 3500);
+  } else if (!annotations.signature && tool === "sign") {
+    setTool("hand");
+  }
+}
+
+$("sign-redraw").addEventListener("click", () => void redrawSignature());
+signSize.addEventListener("change", () => {
+  annotations.style.signatureWidth = Number(signSize.value);
+  store("velo.signSize", signSize.value);
+});
+{
+  const value = stored("velo.signSize");
+  if (value && [...signSize.options].some((o) => o.value === value)) {
+    signSize.value = value;
+    annotations.style.signatureWidth = Number(value);
+  }
 }
 
 $("edit-undo").addEventListener("click", () => session.undo());

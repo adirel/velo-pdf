@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jolly-horse-319b11.netlify.app/sitemap.xml

@@ -1,22 +1,36 @@
-# Directories and awesome lists
+# Awesome lists
 
-Submit after the v1.0.0 release, one or two per day. Read each list's contribution rules first;
-most want one line in alphabetical order and a PR title like "Add Velo PDF".
+Developer-facing GitHub lists. For app directories (AlternativeTo, Slant, SaaSHub, PWA galleries, Microsoft
+Store), use [`directories.md`](directories.md) instead.
 
-Suggested entry line:
+Submit one or two per day. Read each list's contribution rules first; most want one line in alphabetical
+order and a PR title like "Add Velo PDF".
+
+Suggested entry lines (pick the one that fits the section):
+
+```md
+- [Velo PDF](https://github.com/adirel/velo-pdf) - Local-only PWA to view, sign, annotate and rotate PDFs; handles 100,000-page files, works offline.
+```
 
 ```md
 - [Velo PDF](https://github.com/adirel/velo-pdf) - Installable PWA PDF viewer for huge files (100,000+ pages): instant jump and zoom, full-text search, offline.
 ```
 
+Privacy-focused lists:
+
+```md
+- [Velo PDF](https://github.com/adirel/velo-pdf) - Sign, write on and rotate PDFs in the browser without uploading them. Open source, offline.
+```
+
 | Where | What to submit | Notes |
 |---|---|---|
 | `hemanth/awesome-pwa` | PR, "Apps" section | PWA-focused list |
-| `sindresorhus/awesome` sub-lists for PDF (search GitHub for "awesome pdf") | PR | Look for a "Viewers" or "Tools" section |
+| Awesome PDF lists (search GitHub for "awesome pdf") | PR | Look for "Viewers", "Editors" or "Tools" sections |
 | `sorrycc/awesome-javascript` | PR, under PDF or Other | Big list, strict format |
 | `dzharii/awesome-typescript` | PR, "Apps" or "Products" | |
-| `awesome-selfhosted` (only if you add Docker/self-host docs) | PR | Strict requirements; needs a license (done: MIT) |
-| PWABuilder → Microsoft Store | Package at pwabuilder.com with the live URL | Needs a free Microsoft Partner Center account |
-| store.app, appscope.net and other PWA galleries | Submission form | Use the social preview image |
-| alternativeto.net | Add as alternative to Adobe Acrobat Reader, Foxit, SumatraPDF | Brings non-developer users |
-| Product Hunt | Launch post (see `product-hunt.md`) | Schedule for 00:01 PT |
+| Privacy lists (e.g. `pluja/awesome-privacy`, verify name/section) | PR, "Office" / "Documents" / "PDF" | Use the privacy entry line; stress "no upload, open source" |
+| `awesome-selfhosted` (only if you add Docker/self-host docs) | PR | Strict requirements (license: MIT, done) |
+| `Awesome Windows` lists (e.g. `0PandaDEV/awesome-windows`, verify) | PR, "Office" / "Document" | Mention Microsoft Store and "Open with" |
+
+Not on this page any more (see `directories.md`): PWABuilder/Microsoft Store, PWA galleries, AlternativeTo,
+Product Hunt.

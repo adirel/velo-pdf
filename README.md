@@ -64,6 +64,7 @@ about a second, you can jump to any page in under 0.1 s, and scrolling never stu
 - 🔎 **Full-text search** (`Ctrl` `F`) with streamed results: the first hit appears in milliseconds.
 - ✍️ **Text selection** tool to select and copy text.
 - 🖊️ **Draw and write on pages**: freehand pen with colors and widths, and text with a choice of font, size and color (any language, including Hebrew).
+- ✒️ **Sign PDFs**: draw your signature once, then stamp it anywhere with one click.
 - 🔄 **Rotate pages** one at a time.
 - 💾 **Save as a copy**: edits stay pending (with undo) until you save a new PDF; the original file is never touched. *Discard* returns to the original.
 - 🎨 **Three themes** (Neon, Ember, Daylight), remembered between visits.
@@ -109,6 +110,7 @@ File handling comes from `file_handlers` in the manifest ([`vite.config.ts`](vit
 | Dark pages | `D` |
 | Draw | `P`, then drag on a page |
 | Add text | `A`, click on a page, type, `Enter` to place (`Shift` `Enter` for a new line) |
+| Sign | `S`, draw your signature once, then click where it goes |
 | Rotate current page | `R` (clockwise) · `Shift` `R` (counter-clockwise) |
 | Undo last edit | `Ctrl` `Z` |
 | Save a copy with edits | `Ctrl` `S` |
@@ -185,7 +187,8 @@ Intel Core Ultra 7 155H laptop, median of 5 runs (10k) and 3 runs (100k). Test f
 - [ ] Move / erase individual drawings and text
 - [ ] Faster open for huge non-linearized files
 - [ ] Rendering inside a Worker with `OffscreenCanvas`
-- [x] Drawing, text, page rotation and save-as-copy; themes
+- [x] Signatures, drawing, text, page rotation and save-as-copy; themes
+- [x] Landing pages (EN/HE), Microsoft Store-ready manifest
 - [x] Full-text search, text selection, dark mode
 - [x] 100,000-page documents at any zoom
 - [x] Recent files with resume position
