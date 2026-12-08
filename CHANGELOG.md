@@ -2,6 +2,15 @@
 
 All notable changes to Velo PDF. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-08
+
+### Editing
+- Merge & replace pages (M): click the pages to replace (Shift+click for a range), press ✓ and pick another PDF. The selected pages are removed and the new PDF's pages take their places, in order; extra pages go after the last selected one. With no pages selected, choose whether the new PDF goes at the top or the bottom. ✗ (or Esc) goes back to reading. Hovering the button explains how it works.
+- A merge is an unsaved change like any other edit: undo it (Ctrl+Z), Discard back to the original file, or Save copy. Pending drawings, text and rotations are kept through the merge.
+
+### Fixes
+- In-app dialogs (Discard, unsaved changes) no longer depend on the dialog's close event, which some embedded browsers deliver late or not at all.
+
 ## [1.2.0] - 2026-11-09
 
 ### Editing

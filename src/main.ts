@@ -4,7 +4,8 @@ import "@fontsource/orbitron/800.css";
 import "./style.css";
 import "./textLayer.css";
 import { AnnotationLayer } from "./edit/AnnotationLayer";
-import { EditSession } from "./edit/EditSession";
+import { EditSession, type SessionSnapshot } from "./edit/EditSession";
+import { mergePdf, type MergeTarget } from "./edit/mergePdf";
 import { buildEditedPdf } from "./edit/savePdf";
 import { drawSignature, loadSignature, storeSignature } from "./edit/SignaturePad";
 import { openPdf } from "./pdf/openPdf";
@@ -55,6 +56,9 @@ session.onChange = (pages) => {
 let currentId: string | null = null;
 /** The open file, needed to write an edited copy. */
 let currentFile: File | null = null;
+let currentHandle: FileSystemFileHandle | undefined;
+/** The file on disk the open document came from, while it holds merged-in pages not saved yet. */
+let origin: { file: File; handle?: FileSystemFileHandle } | null = null;
 let savePageTimer = 0;
 
 function showState({ page, pageCount: count, scale }: ViewerState): void {
@@ -79,6 +83,31 @@ function showStatus(text: string | null, autoHideMs = 0): void {
 let openToken = 0;
 
 /**
+ * Opens a modal dialog and resolves with the value of the button that closed it ("" for Esc).
+ * The form's submit event gives it right away; the dialog's close event alone is queued and,
+ * in some embedded browsers, can arrive late or not at all.
+ */
+function dialogChoice(dialog: HTMLDialogElement): Promise<string> {
+  const form = dialog.querySelector("form")!;
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    const done = (value: string) => {
+      form.removeEventListener("submit", onSubmit);
+      dialog.removeEventListener("cancel", onCancel);
+      dialog.removeEventListener("close", onClose);
+      resolve(value);
+    };
+    const onSubmit = (e: SubmitEvent) => done((e.submitter as HTMLButtonElement | null)?.value ?? "");
+    const onCancel = () => done("");
+    const onClose = () => done(dialog.returnValue);
+    form.addEventListener("submit", onSubmit);
+    dialog.addEventListener("cancel", onCancel);
+    dialog.addEventListener("close", onClose);
+  });
+}
+
+/**
  * In-app yes/no dialog. The native confirm() is unreliable here: installed-app windows,
  * embedded browsers and "block dialogs from this page" make it return false silently.
  */
@@ -86,12 +115,9 @@ function askConfirm(message: string, confirmLabel: string): Promise<boolean> {
   const dialog = $<HTMLDialogElement>("confirm-dialog");
   $("confirm-message").textContent = message;
   $("confirm-ok").textContent = confirmLabel;
-  dialog.returnValue = "";
-  dialog.showModal();
+  const choice = dialogChoice(dialog);
   $("confirm-cancel").focus();
-  return new Promise((resolve) => {
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
-  });
+  return choice.then((value) => value === "ok");
 }
 
 /** Asks before throwing away unsaved edits. Returns false if the user wants to keep them. */
@@ -100,51 +126,75 @@ async function confirmDiscard(): Promise<boolean> {
   if (!(await askConfirm("You have unsaved changes. Discard them?", "Discard"))) return false;
   annotations.cancelText();
   session.clear();
+  origin = null;
   return true;
 }
 
 async function openFile(file: File, handle?: FileSystemFileHandle, startPage?: number): Promise<void> {
   annotations.commitText();
   if (!(await confirmDiscard())) return;
-  const token = ++openToken;
+  exitMergeMode();
   closeMenu();
+  await loadDocument(file, handle, startPage, true);
+}
+
+/**
+ * Shows a document, without asking about unsaved edits. `remember` adds it to the history
+ * (files from disk); merged documents that only live in memory are not remembered.
+ */
+async function loadDocument(
+  file: File,
+  handle: FileSystemFileHandle | undefined,
+  startPage: number | undefined,
+  remember: boolean,
+): Promise<boolean> {
+  const token = ++openToken;
   showStatus(`Opening ${file.name}…`);
   try {
     const doc = await openPdf(file);
-    if (token !== openToken) return void doc.loadingTask.destroy();
+    if (token !== openToken) {
+      void doc.loadingTask.destroy();
+      return false;
+    }
     currentId = null;
     closeSearch();
     search = new PdfSearch(doc);
     await viewer.load(doc, file.size);
     currentFile = file;
+    currentHandle = handle;
+    if (remember) origin = null;
     empty.hidden = true;
     $("nav").hidden = $("zoom").hidden = $("tools").hidden = docChip.hidden = false;
     fileName.textContent = file.name;
     docChip.title = file.name;
     document.title = `${file.name} · Velo PDF`;
 
-    const entry = await saveRecent(file, handle);
-    const page = startPage ?? entry.page;
+    const entry = remember ? await saveRecent(file, handle) : null;
+    const page = startPage ?? entry?.page ?? 1;
     if (page > 1) viewer.goToPage(page);
-    currentId = entry.id;
+    currentId = entry?.id ?? null;
     showState(viewer.state);
     showStatus(null);
     updateEditbar();
     applyLinkedTool();
     scroller.focus();
     void renderRecent();
+    return true;
   } catch (err) {
-    if (token !== openToken) return;
+    if (token !== openToken) return false;
     console.error(err);
     showStatus(`Could not open ${file.name}: ${(err as Error).message}`, 5000);
+    return false;
   }
 }
 
 async function goHome(): Promise<void> {
   annotations.commitText();
   if (!(await confirmDiscard())) return;
+  exitMergeMode();
   openToken++;
   currentFile = null;
+  currentHandle = undefined;
   currentId = null;
   closeSearch();
   search = null;
@@ -468,7 +518,16 @@ window.addEventListener("keydown", (e) => {
   // Keys pressed in a dialog (e.g. Esc to cancel) belong to it.
   if ((e.target as HTMLElement).closest("dialog")) return;
   const key = e.key.toLowerCase();
-  if (key === "h") setTool("hand");
+  if (merging) {
+    if (e.key === "Escape" || key === "m") exitMergeMode();
+    else if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "BUTTON") {
+      e.preventDefault();
+      void confirmMerge();
+    }
+    return;
+  }
+  if (key === "m") enterMergeMode();
+  else if (key === "h") setTool("hand");
   else if (key === "t") setTool("select");
   else if (key === "p") setTool("draw");
   else if (key === "a") setTool("write");
@@ -609,7 +668,12 @@ $("edit-discard").addEventListener("click", async () => {
   annotations.commitText();
   if (!session.dirty) return;
   if (!(await askConfirm("Discard all changes and go back to the original?", "Discard"))) return;
+  const original = session.merged ? origin : null;
   session.clear();
+  if (original) {
+    exitMergeMode();
+    if (!(await loadDocument(original.file, original.handle, undefined, true))) return;
+  }
   showStatus("Changes discarded.", 2500);
 });
 $("edit-save").addEventListener("click", () => void saveCopy());
@@ -669,6 +733,192 @@ async function saveCopy(): Promise<void> {
 
 window.addEventListener("beforeunload", (e) => {
   if (session.dirty) e.preventDefault();
+});
+
+// ---- Merge & replace: swap selected pages for another PDF's pages -----------------
+
+const mergeButton = $<HTMLButtonElement>("merge-btn");
+const mergebar = $<HTMLDivElement>("mergebar");
+const mergeHint = $<HTMLSpanElement>("merge-hint");
+let merging = false;
+let mergeBusy = false;
+/** Selected pages (0-based), and the same sorted: a page's rank is the slot it fills. */
+const mergeSelection = new Set<number>();
+let mergeOrder: number[] = [];
+let lastToggled: number | null = null;
+
+function markPage(page: number, el: HTMLElement): void {
+  const rank = merging ? mergeOrder.indexOf(page) : -1;
+  el.classList.toggle("merge-selected", rank >= 0);
+  if (rank >= 0) el.dataset.mergeOrder = String(rank + 1);
+  else delete el.dataset.mergeOrder;
+}
+viewer.onPageMount = markPage;
+
+function updateMergeUi(): void {
+  mergeOrder = [...mergeSelection].sort((a, b) => a - b);
+  for (const el of scroller.querySelectorAll<HTMLElement>(".pdf-page")) markPage(Number(el.dataset.page) - 1, el);
+  const n = mergeOrder.length;
+  if (n === 0) {
+    mergeHint.textContent = "Click the pages to replace, or press ✓ to add a PDF at the top or bottom";
+  } else {
+    const count = document.createElement("b");
+    count.textContent = String(n);
+    mergeHint.replaceChildren(count, ` page${n === 1 ? "" : "s"} selected · press ✓ to choose the replacement PDF`);
+  }
+  $("merge-clear").hidden = n === 0;
+}
+
+function enterMergeMode(): void {
+  if (!hasDocument() || merging) return;
+  setTool("hand");
+  merging = true;
+  mergeSelection.clear();
+  lastToggled = null;
+  document.body.classList.add("merging");
+  scroller.classList.add("merge-mode");
+  mergeButton.setAttribute("aria-pressed", "true");
+  mergebar.hidden = false;
+  updateMergeUi();
+}
+
+function exitMergeMode(): void {
+  if (!merging) return;
+  merging = false;
+  mergeSelection.clear();
+  document.body.classList.remove("merging");
+  scroller.classList.remove("merge-mode");
+  mergeButton.setAttribute("aria-pressed", "false");
+  mergebar.hidden = true;
+  updateMergeUi();
+}
+
+function togglePage(page: number, range: boolean): void {
+  if (range && lastToggled !== null) {
+    const [from, to] = lastToggled < page ? [lastToggled, page] : [page, lastToggled];
+    for (let p = from; p <= to; p++) mergeSelection.add(p);
+  } else if (mergeSelection.has(page)) {
+    mergeSelection.delete(page);
+  } else {
+    mergeSelection.add(page);
+  }
+  lastToggled = page;
+  updateMergeUi();
+}
+
+// A click (not a drag to pan) on a page selects it. With the pointer captured for panning,
+// the click lands on the scroller, so the page is found from the click position.
+let pressAt: { x: number; y: number } | null = null;
+scroller.addEventListener("pointerdown", (e) => (pressAt = { x: e.clientX, y: e.clientY }), true);
+scroller.addEventListener("click", (e) => {
+  if (!merging || !pressAt || Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 6) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".pdf-page");
+  if (el && scroller.contains(el)) togglePage(Number(el.dataset.page) - 1, e.shiftKey);
+});
+
+async function askMergePosition(): Promise<"top" | "bottom" | null> {
+  const value = await dialogChoice($<HTMLDialogElement>("merge-dialog"));
+  return value === "top" || value === "bottom" ? value : null;
+}
+
+async function pickMergeFile(): Promise<File | null> {
+  if (window.showOpenFilePicker) {
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        types: [{ description: "PDF documents", accept: { "application/pdf": [".pdf"] } }],
+      });
+      return await handle.getFile();
+    } catch (err) {
+      if ((err as DOMException).name !== "AbortError") console.error(err);
+      return null;
+    }
+  }
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement("input"), { type: "file", accept: "application/pdf,.pdf" });
+    input.addEventListener("change", () => resolve(input.files?.[0] ?? null), { once: true });
+    input.addEventListener("cancel", () => resolve(null), { once: true });
+    input.click();
+  });
+}
+
+/** ✓: asks for the PDF (and, with nothing selected, where it goes), then merges it in. */
+async function confirmMerge(): Promise<void> {
+  if (!merging || mergeBusy) return;
+  let target: MergeTarget;
+  if (mergeSelection.size) {
+    target = { replace: [...mergeOrder] };
+  } else {
+    const position = await askMergePosition();
+    if (!position) return;
+    target = { position };
+  }
+  const insert = await pickMergeFile();
+  if (insert && merging) await runMerge(insert, target);
+}
+
+interface MergeUndo {
+  file: File;
+  handle?: FileSystemFileHandle;
+  remembered: boolean;
+  page: number;
+  snapshot: SessionSnapshot;
+}
+
+async function runMerge(insert: File, target: MergeTarget): Promise<void> {
+  const file = currentFile;
+  const doc = viewer.document;
+  if (!file || !doc || mergeBusy) return;
+  mergeBusy = true;
+  showStatus(`Merging ${insert.name}…`);
+  try {
+    annotations.commitText();
+    // Unsaved drawings, text and rotations are baked in first, so they survive the merge.
+    const base = session.dirty ? await buildEditedPdf(file, doc, session) : await file.arrayBuffer();
+    const { bytes, inserted } = await mergePdf(base, await insert.arrayBuffer(), target);
+    const before: MergeUndo = {
+      file,
+      handle: currentHandle,
+      remembered: currentId !== null,
+      page: viewer.state.page,
+      snapshot: session.snapshot(),
+    };
+    if (before.remembered) origin = { file, handle: currentHandle };
+    const merged = new File([bytes], file.name, { type: "application/pdf", lastModified: Date.now() });
+    const firstPage =
+      "replace" in target ? target.replace[0] + 1 : target.position === "top" ? 1 : viewer.state.pageCount + 1;
+
+    exitMergeMode();
+    session.recordMerge(() => void undoMerge(before));
+    if (!(await loadDocument(merged, undefined, firstPage, false))) return void undoMerge(before);
+
+    const pages = (n: number) => `${n} page${n === 1 ? "" : "s"}`;
+    showStatus(
+      "replace" in target
+        ? `Replaced ${pages(target.replace.length)} with ${pages(inserted)} from ${insert.name}. Save a copy to keep it.`
+        : `Added ${pages(inserted)} from ${insert.name} at the ${target.position}. Save a copy to keep it.`,
+      6000,
+    );
+  } catch (err) {
+    console.error(err);
+    showStatus(`Could not merge ${insert.name}: ${(err as Error).message}`, 6000);
+  } finally {
+    mergeBusy = false;
+  }
+}
+
+/** Undo of a merge: reopens the document from before it, with its unsaved edits. */
+async function undoMerge(before: MergeUndo): Promise<void> {
+  exitMergeMode();
+  if (await loadDocument(before.file, before.handle, before.page, before.remembered)) session.restore(before.snapshot);
+}
+
+mergeButton.addEventListener("click", () => (merging ? exitMergeMode() : enterMergeMode()));
+$("merge-cancel").addEventListener("click", exitMergeMode);
+$("merge-ok").addEventListener("click", () => void confirmMerge());
+$("merge-clear").addEventListener("click", () => {
+  mergeSelection.clear();
+  lastToggled = null;
+  updateMergeUi();
 });
 
 // ---- Theme -----------------------------------------------------------------------

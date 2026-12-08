@@ -66,6 +66,7 @@ about a second, you can jump to any page in under 0.1 s, and scrolling never stu
 - 🖊️ **Draw and write on pages**: freehand pen with colors and widths, and text with a choice of font, size and color (any language, including Hebrew).
 - ✒️ **Sign PDFs**: draw your signature once, then stamp it anywhere with one click.
 - 🔄 **Rotate pages** one at a time.
+- 🔀 **Merge & replace pages**: swap selected pages for the pages of another PDF, or add a whole PDF at the top or bottom.
 - 💾 **Save as a copy**: edits stay pending (with undo) until you save a new PDF; the original file is never touched. *Discard* returns to the original.
 - 🎨 **Three themes** (Neon, Ember, Daylight), remembered between visits.
 - 🌙 **Dark reading mode** for night reading.
@@ -112,6 +113,7 @@ File handling comes from `file_handlers` in the manifest ([`vite.config.ts`](vit
 | Add text | `A`, click on a page, type, `Enter` to place (`Shift` `Enter` for a new line) |
 | Sign | `S`, draw your signature once, then click where it goes |
 | Rotate current page | `R` (clockwise) · `Shift` `R` (counter-clockwise) |
+| Merge & replace pages | `M`, click the pages to replace, then `Enter` (✓) and choose a PDF · `Esc` (✗) cancels |
 | Undo last edit | `Ctrl` `Z` |
 | Save a copy with edits | `Ctrl` `S` |
 | Back to reading | `Esc` or `H` |
@@ -187,6 +189,7 @@ Intel Core Ultra 7 155H laptop, median of 5 runs (10k) and 3 runs (100k). Test f
 - [ ] Move / erase individual drawings and text
 - [ ] Faster open for huge non-linearized files
 - [ ] Rendering inside a Worker with `OffscreenCanvas`
+- [x] Merge & replace pages from another PDF
 - [x] Signatures, drawing, text, page rotation and save-as-copy; themes
 - [x] Landing pages (EN/HE), Microsoft Store-ready manifest
 - [x] Full-text search, text selection, dark mode

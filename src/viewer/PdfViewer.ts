@@ -99,6 +99,9 @@ export class PdfViewer {
 
   onStateChange: (state: ViewerState) => void = () => {};
 
+  /** Called whenever a page element is created (pages are mounted and unmounted while scrolling). */
+  onPageMount: (page: number, el: HTMLElement) => void = () => {};
+
   constructor(scroller: HTMLElement) {
     this.#scroller = scroller;
     this.#content = document.createElement("div");
@@ -524,6 +527,7 @@ export class PdfViewer {
     this.#showCached(page, slot);
     this.#content.append(el);
     this.overlay?.attach(page, el);
+    this.onPageMount(page, el);
   }
 
   #removeSlot(page: number, slot: Slot): void {

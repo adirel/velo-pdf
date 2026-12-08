@@ -1,7 +1,18 @@
-Velo PDF 1.2 turns the fast viewer into a small, private PDF tool: sign, write, draw and rotate, then save a
-new copy. Everything still happens on your device; nothing is uploaded, and the original file is never modified.
+Velo PDF 1.3 adds **Merge & replace**: swap pages of your PDF for the pages of another one, or add a whole
+PDF at the top or bottom. Like every edit, it stays on your device and is saved as a new copy.
 
 Try it: https://jolly-horse-319b11.netlify.app/
+
+### New in 1.3: Merge & replace pages
+- Press the merge button (or M) and click the pages to replace (Shift+click selects a range).
+- Press ✓ and choose a PDF: the selected pages are removed and the new pages take their places, in order.
+- No pages selected? Choose whether the new PDF goes at the top or the bottom. ✗ cancels.
+- Undo it with Ctrl+Z, Discard back to the original, or Save copy to keep it.
+
+---
+
+Velo PDF 1.2 turned the fast viewer into a small, private PDF tool: sign, write, draw and rotate, then save a
+new copy. Everything still happens on your device; nothing is uploaded, and the original file is never modified.
 
 ### Sign
 - Draw your handwritten signature once; it is saved on your device (never uploaded).

@@ -61,6 +61,7 @@
         <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z" /><circle cx="7.5" cy="11.5" r="1" /><circle cx="10.5" cy="7.5" r="1" /><circle cx="15.5" cy="8" r="1" /></symbol>
         <symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 17c2.5-3 4-8 6-8 1.5 0 0 6 2 6s2.5-3 4-3 1 3 2.5 3H21" /><path d="M3 21h18" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+        <symbol id="i-merge" viewBox="0 0 24 24"><path d="M6 3v4a5 5 0 0 0 5 5h2a5 5 0 0 0 5-5V3" /><path d="M12 12v9M8.5 17.5L12 21l3.5-3.5" /></symbol>
       </defs>
     </svg>
 
@@ -96,6 +97,18 @@
         <button id="tool-write" class="icon-btn toggle" title="Add text (A)" aria-pressed="false"><svg><use href="#i-type" /></svg></button>
         <button id="tool-sign" class="icon-btn toggle" title="Sign (S)" aria-pressed="false"><svg><use href="#i-sign" /></svg></button>
         <button id="rotate-btn" class="icon-btn" title="Rotate this page (R, Shift+R counter-clockwise)"><svg><use href="#i-rotate" /></svg></button>
+        <div class="merge-picker">
+          <button id="merge-btn" class="icon-btn toggle" aria-pressed="false" aria-label="Merge &amp; replace pages (M)" aria-describedby="merge-tip"><svg><use href="#i-merge" /></svg></button>
+          <div id="merge-tip" class="merge-tip" role="tooltip">
+            <strong>Merge &amp; replace pages <kbd>M</kbd></strong>
+            <span>Bring in pages from another PDF.</span>
+            <ol>
+              <li>Click the pages you want to replace (Shift+click selects a range).</li>
+              <li>Press <b>✓</b> and choose a PDF: the selected pages are removed and the new PDF's pages take their place, in order.</li>
+            </ol>
+            <span>No pages selected? You choose whether the new PDF goes at the top or the bottom. <b>✗</b> cancels.</span>
+          </div>
+        </div>
         <span class="divider"></span>
         <button id="search-btn" class="icon-btn" title="Search (Ctrl+F)"><svg><use href="#i-search" /></svg></button>
         <button id="dark-btn" class="icon-btn toggle" title="Dark pages (D)" aria-pressed="false"><svg><use href="#i-moon" /></svg></button>
@@ -170,6 +183,26 @@
         <button id="edit-save" class="primary-btn small" title="Save a copy with the changes (Ctrl+S)"><svg><use href="#i-save" /></svg><span>Save copy</span></button>
       </div>
     </div>
+
+    <div id="mergebar" class="editbar mergebar" role="toolbar" aria-label="Merge and replace" hidden>
+      <svg class="mergebar-icon"><use href="#i-merge" /></svg>
+      <span id="merge-hint" class="merge-hint"></span>
+      <button id="merge-clear" class="text-btn" hidden>Clear</button>
+      <button id="merge-cancel" class="icon-btn merge-cancel" title="Cancel (Esc)" aria-label="Cancel"><svg><use href="#i-close" /></svg></button>
+      <button id="merge-ok" class="primary-btn small merge-ok" title="Choose the PDF to merge (Enter)" aria-label="Choose the PDF to merge"><svg><use href="#i-check" /></svg></button>
+    </div>
+
+    <dialog id="merge-dialog" class="confirm-dialog">
+      <form method="dialog">
+        <p>No pages are selected. Where should the new PDF go?</p>
+        <div class="confirm-actions">
+          <button class="ghost-btn neutral" value="cancel">Cancel</button>
+          <span class="spacer"></span>
+          <button class="primary-btn small" value="top"><svg><use href="#i-up" /></svg><span>At the top</span></button>
+          <button class="primary-btn small" value="bottom"><svg><use href="#i-down" /></svg><span>At the bottom</span></button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="confirm-dialog" class="confirm-dialog">
       <form method="dialog">

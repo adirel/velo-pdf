@@ -1349,3 +1349,179 @@ body:has(.editbar:not([hidden])) .toast {
 .tool-links a:hover {
   color: var(--cyan);
 }
+
+/* ---- Merge & replace ------------------------------------------------------------------ */
+
+.merge-picker {
+  position: relative;
+  display: flex;
+}
+
+.merge-tip {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 40;
+  width: 300px;
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--c1) / 0.35);
+  border-radius: 14px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 40px rgb(var(--lo) / 0.45);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.15s, transform 0.15s, visibility 0.15s;
+  pointer-events: none;
+}
+
+.merge-picker:has(#merge-btn:hover, #merge-btn:focus-visible) .merge-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition-delay: 0.35s;
+}
+
+/* Once merging, the bar explains what to do. */
+.merge-picker:has(#merge-btn[aria-pressed="true"]) .merge-tip {
+  display: none;
+}
+
+.merge-tip strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--fg);
+  font-size: 13.5px;
+}
+
+.merge-tip kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 600 11px var(--display);
+}
+
+.merge-tip ol {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.merge-tip li + li {
+  margin-top: 3px;
+}
+
+.merge-tip b {
+  color: var(--cyan);
+}
+
+/* While merging, the other tools are off. */
+body.merging #tools > :not(.merge-picker, .divider),
+body.merging #editbar {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+body.merging #editbar {
+  display: none;
+}
+
+.scroller.merge-mode .pdf-content {
+  cursor: pointer;
+}
+
+.scroller.merge-mode.panning .pdf-content {
+  cursor: grabbing;
+}
+
+.scroller.merge-mode .pdf-page::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid rgb(17 24 39 / 0.35);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.85);
+  pointer-events: none;
+}
+
+.scroller.merge-mode .pdf-page.merge-selected {
+  box-shadow:
+    0 0 0 3px var(--cyan),
+    0 0 28px rgb(var(--c1) / 0.45),
+    0 14px 40px rgb(var(--lo) / 0.55);
+}
+
+.scroller.merge-mode .pdf-page.merge-selected::after {
+  content: attr(data-merge-order);
+  border-color: transparent;
+  background: var(--neon);
+  color: #fff;
+  font: 700 13px var(--display);
+  box-shadow: 0 0 14px rgb(var(--c1) / 0.6);
+}
+
+.mergebar {
+  top: 66px;
+  bottom: auto;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  flex-wrap: nowrap;
+}
+
+.mergebar-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--cyan);
+}
+
+.merge-hint {
+  font-size: 13px;
+}
+
+.merge-hint b {
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.mergebar .merge-cancel:hover {
+  border-color: rgb(244 63 94 / 0.6);
+  background: rgb(244 63 94 / 0.1);
+  color: #fb7185;
+  box-shadow: none;
+}
+
+.mergebar .merge-ok {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+.mergebar .merge-ok svg {
+  width: 20px;
+  height: 20px;
+}
+
+#merge-dialog .primary-btn.small svg {
+  stroke-width: 2.4;
+}
+
+#merge-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+#merge-dialog .primary-btn {
+  white-space: nowrap;
+}

@@ -42,7 +42,18 @@ export interface SignatureStamp extends Signature {
 
 export type Annotation = InkStroke | TextNote | SignatureStamp;
 
-type Change = { kind: "annotation"; annotation: Annotation } | { kind: "rotate"; page: number; from: number };
+type Change =
+  | { kind: "annotation"; annotation: Annotation }
+  | { kind: "rotate"; page: number; from: number }
+  /** Pages were merged in: the document itself was replaced. `undo` brings the previous one back. */
+  | { kind: "merge"; undo: () => void };
+
+/** Everything the session holds, to put back after undoing a merge. */
+export interface SessionSnapshot {
+  annotations: [number, Annotation[]][];
+  rotations: [number, number][];
+  history: Change[];
+}
 
 /** Text layout shared by the on-screen overlay and the saved PDF, so both look the same. */
 export const LINE_HEIGHT = 1.25;
@@ -100,10 +111,48 @@ export class EditSession {
     this.onChange([page]);
   }
 
+  /** True if pages were merged in since the file was opened, so the open document is not the file on disk. */
+  get merged(): boolean {
+    return this.#history.some((change) => change.kind === "merge");
+  }
+
+  snapshot(): SessionSnapshot {
+    return {
+      annotations: [...this.#annotations].map(([page, list]) => [page, [...list]]),
+      rotations: [...this.#rotations],
+      history: [...this.#history],
+    };
+  }
+
+  /** Puts back a snapshot, e.g. once the document from before a merge is open again. */
+  restore(snapshot: SessionSnapshot): void {
+    const pages = new Set([...this.#annotations.keys(), ...this.#rotations.keys()]);
+    this.#annotations = new Map(snapshot.annotations.map(([page, list]) => [page, [...list]]));
+    this.#rotations = new Map(snapshot.rotations);
+    this.#history = [...snapshot.history];
+    for (const page of [...this.#annotations.keys(), ...this.#rotations.keys()]) pages.add(page);
+    this.onChange([...pages]);
+  }
+
+  /**
+   * Records a merge. The current edits were baked into the merged document, so they are
+   * dropped here; undoing the merge calls `undo`, which is expected to reopen the previous
+   * document and `restore()` the snapshot taken before.
+   */
+  recordMerge(undo: () => void): void {
+    const pages = [...this.#annotations.keys(), ...this.#rotations.keys()];
+    this.#annotations.clear();
+    this.#rotations.clear();
+    this.#history = [{ kind: "merge", undo }];
+    this.onChange(pages);
+  }
+
   undo(): void {
     const change = this.#history.pop();
     if (!change) return;
-    if (change.kind === "rotate") {
+    if (change.kind === "merge") {
+      change.undo();
+    } else if (change.kind === "rotate") {
       this.#setRotation(change.page, change.from);
       this.onChange([change.page]);
     } else {
